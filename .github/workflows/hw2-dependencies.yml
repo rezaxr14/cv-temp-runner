@@ -1,0 +1,40 @@
+name: HW2 exact OpenCV dependency
+on:
+  push:
+    paths:
+      - '.github/workflows/hw2-dependencies.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Download matching binary wheel
+        run: |
+          python -m pip install --upgrade pip
+          mkdir -p wheels
+          python -m pip download --only-binary=:all: --no-deps 'opencv-contrib-python-headless==4.13.0.92' -d wheels
+          sha256sum wheels/*.whl
+      - name: Install and verify contrib
+        run: |
+          python -m pip install 'numpy==2.3.5' wheels/*.whl
+          python -m pip check
+          python - <<'PY'
+          import cv2, numpy as np, importlib.metadata as m
+          assert m.version('opencv-contrib-python-headless') == '4.13.0.92'
+          assert hasattr(cv2, 'ximgproc') and hasattr(cv2, 'xfeatures2d')
+          f = np.random.default_rng(832).random((256,256))
+          assert cv2.GaussianBlur(f,(33,33),4,borderType=cv2.BORDER_CONSTANT).shape == f.shape
+          assert cv2.equalizeHist(np.uint8(f*255)).shape == f.shape
+          print('Verified OpenCV contrib:',cv2.__version__, 'numpy:',np.__version__)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hw2-opencv-contrib-wheel
+          path: wheels/*.whl
+          retention-days: 1
