@@ -1,0 +1,70 @@
+name: Computer vision CPU inference test
+on:
+  push:
+    paths:
+      - '.github/workflows/cv-inference.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install numpy scipy scikit-image matplotlib pillow opencv-python-headless timm
+          git clone --depth 1 https://github.com/ChaoningZhang/MobileSAM.git /tmp/MobileSAM
+          ls -lh /tmp/MobileSAM/weights/mobile_sam.pt
+      - name: Run real MobileSAM inference
+        env:
+          PYTHONPATH: /tmp/MobileSAM
+          MPLBACKEND: Agg
+        run: |
+          mkdir -p results
+          python - <<'PY'
+          import hashlib, json, time
+          import numpy as np
+          import torch
+          import matplotlib.pyplot as plt
+          from skimage import data, color
+          from mobile_sam import sam_model_registry, SamAutomaticMaskGenerator
+          torch.set_num_threads(2)
+          checkpoint = '/tmp/MobileSAM/weights/mobile_sam.pt'
+          print('Checkpoint SHA256:', hashlib.sha256(open(checkpoint,'rb').read()).hexdigest(), flush=True)
+          image = np.repeat(data.coins()[...,None], 3, axis=2)
+          t0 = time.perf_counter()
+          model = sam_model_registry['vit_t'](checkpoint=checkpoint)
+          model.eval().to('cpu')
+          load_seconds = time.perf_counter()-t0
+          generator = SamAutomaticMaskGenerator(model, points_per_side=16, points_per_batch=16, pred_iou_thresh=0.8, stability_score_thresh=0.85, min_mask_region_area=100)
+          t0 = time.perf_counter()
+          with torch.inference_mode():
+              masks = generator.generate(image)
+          elapsed = time.perf_counter()-t0
+          print('Masks:',len(masks),'seconds:',elapsed,flush=True)
+          np.savez_compressed('results/masks.npz', masks=np.asarray([m['segmentation'] for m in masks],dtype=bool))
+          meta = [{k:(v.tolist() if isinstance(v,np.ndarray) else v) for k,v in m.items() if k!='segmentation'} for m in masks]
+          json.dump({'model':'MobileSAM vit_t','device':'cpu','load_seconds':load_seconds,'inference_seconds':elapsed,'num_masks':len(masks),'metadata':meta,'torch':torch.__version__},open('results/metrics.json','w'),indent=2)
+          rng=np.random.default_rng(832)
+          overlay=image.astype(float)/255
+          for m in sorted(masks,key=lambda x:x['area'],reverse=True):
+              if 250 <= m['area'] <= 5000:
+                  region=m['segmentation']
+                  overlay[region]=0.45*overlay[region]+0.55*rng.random(3)
+          fig,ax=plt.subplots(1,2,figsize=(10,4))
+          ax[0].imshow(image); ax[0].set_title('Original coins')
+          ax[1].imshow(overlay); ax[1].set_title('MobileSAM candidate masks')
+          for a in ax:a.axis('off')
+          fig.tight_layout();fig.savefig('results/masks.png',dpi=180)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cv-inference-results
+          path: results/
+          retention-days: 1
