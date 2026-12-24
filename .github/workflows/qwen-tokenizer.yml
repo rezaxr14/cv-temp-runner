@@ -24,6 +24,19 @@ jobs:
           import shutil
           p = hf_hub_download("Qwen/Qwen3.5-9B", "tokenizer.json")
           shutil.copy(p, "export/tokenizer.json")
+          from huggingface_hub import HfApi
+          import json
+          api = HfApi()
+          model = "Qwen/Qwen3.5-9B"
+          for name in api.list_repo_files(model):
+              if name in ("chat_template.jinja", "tokenizer_config.json", "preprocessor_config.json", "processor_config.json", "video_preprocessor_config.json", "config.json", "special_tokens_map.json"):
+                  shutil.copy(hf_hub_download(model, name), "export/"+name)
+          for dataset in ("Reza-Nadimi/dentex-train-images", "Reza-Nadimi/tufts-train-images"):
+              try:
+                  info=api.dataset_info(dataset)
+                  print(dataset, "public:", not info.private)
+              except Exception as e:
+                  print(dataset, type(e).__name__)
           t = Tokenizer.from_file(p)
           print("Tokenizer vocabulary:", len(t.encode('segmentation trace').ids))
           PY
