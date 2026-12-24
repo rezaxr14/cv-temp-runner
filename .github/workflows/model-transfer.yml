@@ -1,0 +1,28 @@
+name: Export official MobileSAM runtime
+on:
+  push:
+    paths:
+      - '.github/workflows/model-transfer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve upstream MobileSAM and pure Python dependency
+        run: |
+          mkdir -p /tmp/export
+          git clone --depth 1 https://github.com/ChaoningZhang/MobileSAM.git /tmp/MobileSAM
+          git -C /tmp/MobileSAM rev-parse HEAD > /tmp/export/revision.txt
+          cp -r /tmp/MobileSAM/mobile_sam /tmp/export/
+          cp /tmp/MobileSAM/weights/mobile_sam.pt /tmp/export/
+          cp /tmp/MobileSAM/LICENSE /tmp/export/ || true
+          sha256sum /tmp/export/mobile_sam.pt
+          python -m pip download --no-deps --only-binary=:all: timm -d /tmp/export/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-model-runtime
+          path: /tmp/export/
+          retention-days: 1
