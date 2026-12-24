@@ -41,6 +41,17 @@ jobs:
           print("Tokenizer vocabulary:", len(t.encode('segmentation trace').ids))
           PY
           python -m pip download --only-binary=:all: --no-deps 'tokenizers==0.22.2' -d export
+      - name: Retrieve exact pinned Transformers processor implementation
+        run: |
+          mkdir -p /tmp/wheels
+          python -m pip download --no-deps --only-binary=:all: 'transformers==5.22.0' -d /tmp/wheels
+          python - <<'PY'
+          import glob, zipfile
+          with zipfile.ZipFile(glob.glob('/tmp/wheels/*.whl')[0]) as z:
+              for n in z.namelist():
+                  if n.startswith('transformers/models/qwen') and ('image_processing' in n or 'processing_qwen3_vl.py' in n):
+                      z.extract(n,'export')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: qwen35-tokenizer
