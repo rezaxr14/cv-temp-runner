@@ -1,0 +1,35 @@
+name: Export Qwen3.5 tokenizer
+on:
+  push:
+    paths:
+      - '.github/workflows/qwen-tokenizer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Download public tokenizer and portable CPU wheel
+        run: |
+          python -m pip install huggingface_hub tokenizers
+          mkdir -p export
+          python - <<'PY'
+          from huggingface_hub import hf_hub_download
+          from tokenizers import Tokenizer
+          import shutil
+          p = hf_hub_download("Qwen/Qwen3.5-9B", "tokenizer.json")
+          shutil.copy(p, "export/tokenizer.json")
+          t = Tokenizer.from_file(p)
+          print("Tokenizer vocabulary:", t.get_vocab_size())
+          PY
+          python -m pip download --only-binary=:all: --no-deps tokenizers -d export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qwen35-tokenizer
+          path: export/
+          retention-days: 1
