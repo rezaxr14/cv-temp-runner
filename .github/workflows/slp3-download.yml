@@ -1,0 +1,65 @@
+name: Fetch official SLP3 study files
+on:
+  push:
+    paths:
+      - '.github/workflows/slp3-download.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and validate official files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install beautifulsoup4 requests pypdf
+          python - <<'PY'
+          import pathlib, requests, hashlib, json, zipfile
+          from bs4 import BeautifulSoup
+          from urllib.parse import urljoin
+          from pypdf import PdfReader
+          base='https://web.stanford.edu/~jurafsky/slp3/'
+          s=requests.Session()
+          s.headers['User-Agent']='SLP3 educational resource download'
+          r=s.get(base, timeout=60); r.raise_for_status()
+          soup=BeautifulSoup(r.text,'html.parser')
+          titles=['Introduction','Words and Tokens','N-gram Language Models','Logistic Regression and Text Classification','Embeddings','Neural Networks','Transformers and Pretraining']
+          root=pathlib.Path('SLP3'); manifest=[]
+          for i,title in enumerate(titles,1):
+              a=next(a for a in soup.find_all('a',href=True) if a.get_text(' ',strip=True)==title)
+              row=a.find_parent('tr')
+              links=[a]
+              if row:
+                  links += [x for x in row.find_all('a',href=True) if x.get_text(strip=True).lower() in ('pdf','pptx')]
+              else:
+                  for x in a.find_all_next('a',href=True):
+                      if x.get_text(strip=True).lower() not in ('pdf','pptx'): break
+                      links.append(x)
+              for j,x in enumerate(links):
+                  url=urljoin(base,x['href'])
+                  sub='Main Chapters' if j==0 else 'Official SLP3 Slides'
+                  dest=root/sub/(f'{i:02d}-'+pathlib.Path(url.split('?')[0]).name)
+                  dest.parent.mkdir(parents=True,exist_ok=True)
+                  data=s.get(url,timeout=120); data.raise_for_status(); dest.write_bytes(data.content)
+                  if dest.suffix.lower()=='.pdf':
+                      pages=len(PdfReader(dest).pages)
+                      assert pages>0
+                  elif dest.suffix.lower()=='.pptx':
+                      assert zipfile.is_zipfile(dest)
+                      pages=None
+                  else:
+                      raise ValueError(url)
+                  manifest.append(dict(path=str(dest),url=url,bytes=dest.stat().st_size,sha256=hashlib.sha256(data.content).hexdigest(),pages=pages))
+          assert len([x for x in manifest if 'Main Chapters' in x['path']])==7
+          assert len([x for x in manifest if 'Official SLP3 Slides' in x['path'] and x['path'].endswith('.pdf')])==8
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2))
+          print(json.dumps(manifest,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slp3-official-files
+          path: SLP3/
+          if-no-files-found: error
+          retention-days: 7
