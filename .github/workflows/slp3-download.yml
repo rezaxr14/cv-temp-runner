@@ -38,7 +38,7 @@ jobs:
                       if x.get_text(strip=True).lower() not in ('pdf','pptx'): break
                       links.append(x)
               for j,x in enumerate(links):
-                  url=urljoin(base,x['href'])
+                  url=urljoin(base,x['href'].strip())
                   sub='Main Chapters' if j==0 else 'Official SLP3 Slides'
                   dest=root/sub/(f'{i:02d}-'+pathlib.Path(url.split('?')[0]).name)
                   dest.parent.mkdir(parents=True,exist_ok=True)
@@ -58,6 +58,7 @@ jobs:
           print(json.dumps(manifest,indent=2))
           PY
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: slp3-official-files
           path: SLP3/
