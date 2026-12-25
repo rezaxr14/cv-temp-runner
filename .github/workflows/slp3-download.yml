@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [chapters, slides-pdf, slides-pptx]
+        group: [slides-pdf, slides-pptx]
     steps:
       - name: Download official files in parallel and validate
         env:
@@ -33,25 +33,18 @@ jobs:
           group=os.environ['GROUP']
           root=pathlib.Path('downloads'); root.mkdir(exist_ok=True)
           tasks=[]
-          for i,title in enumerate(titles,1):
-              a=next(a for a in soup.find_all('a',href=True) if a.get_text(' ',strip=True)==title)
-              if group=='chapters':
-                  links=[a]
-              else:
-                  fmt=group.split('-')[-1]
-                  row=a.find_parent('tr')
-                  if row:
-                      links=[x for x in row.find_all('a',href=True) if x.get_text(strip=True).lower()==fmt]
-                  else:
-                      links=[]
-                      for x in a.find_all_next('a',href=True):
-                          label=x.get_text(strip=True).lower()
-                          if label not in ('pdf','pptx'): break
-                          if label==fmt: links.append(x)
-              for x in links:
-                  url=urljoin(base,x['href'].strip())
-                  dest=root/(f'{i:02d}-'+pathlib.Path(url.split('?')[0]).name)
-                  tasks.append((url,dest))
+          slide_stems=[(1,'intro_26aug'),(2,'tokens_jan26'),(2,'med24'),(3,'lm_jan25'),(4,'logreg25aug'),(5,'vector25aug'),(6,'nn25aug'),(7,'transformer_aug26')]
+          if group=='chapters':
+              for i,title in enumerate(titles,1):
+                  a=next(a for a in soup.find_all('a',href=True) if a.get_text(' ',strip=True)==title)
+                  url=urljoin(base,a['href'].strip())
+                  tasks.append((url,root/(f'{i:02d}-'+pathlib.Path(url).name)))
+          else:
+              fmt=group.split('-')[-1]
+              for i,stem in slide_stems:
+                  name=stem+'.'+fmt
+                  url=urljoin(base,'slides/'+name)
+                  tasks.append((url,root/(f'{i:02d}-'+name)))
           def fetch(t):
               url,dest=t
               for attempt in range(2):
